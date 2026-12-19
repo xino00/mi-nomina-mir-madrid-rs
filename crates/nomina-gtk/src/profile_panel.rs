@@ -62,7 +62,8 @@ impl ProfileWidgets {
         self.forecast_ss_ov
             .entry
             .set_text(&format_opt_num(f.ss_override));
-        self.accum_enabled.set_active(state.profile.accumulated.enabled);
+        self.accum_enabled
+            .set_active(state.profile.accumulated.enabled);
         self.accum_year
             .set_selected(if state.profile.accumulated.year == 2027 {
                 1
@@ -84,7 +85,8 @@ impl ProfileWidgets {
     }
 
     pub fn sync(&self, state: &AppState) {
-        self.accum_box.set_visible(state.profile.accumulated.enabled);
+        self.accum_box
+            .set_visible(state.profile.accumulated.enabled);
         update_badge(
             &self.forecast_gross_ov.badge,
             state.profile.forecast.gross_override.is_some(),
@@ -152,8 +154,9 @@ pub fn build_profile_panel(ctx: &Rc<SharedContext>) -> ProfileWidgets {
     ]);
     body.append(&labeled_box("Situación familiar para IRPF", &situation));
 
-    let supported =
-        gtk4::CheckButton::with_label("Mi situación fiscal es la ordinaria que cubre el cálculo automático");
+    let supported = gtk4::CheckButton::with_label(
+        "Mi situación fiscal es la ordinaria que cubre el cálculo automático",
+    );
     body.append(&supported);
 
     let info_exp = gtk4::Expander::new(Some("Qué situaciones cubre"));
@@ -169,7 +172,8 @@ pub fn build_profile_panel(ctx: &Rc<SharedContext>) -> ProfileWidgets {
     body.append(&hsep());
 
     // Previsión anual
-    let forecast_exp = gtk4::Expander::new(Some("Previsión anual de guardias, para afinar el IRPF"));
+    let forecast_exp =
+        gtk4::Expander::new(Some("Previsión anual de guardias, para afinar el IRPF"));
     let forecast_body = gtk4::Box::new(gtk4::Orientation::Vertical, 10);
     forecast_body.set_margin_top(8);
     let forecast_grid = gtk4::Grid::new();

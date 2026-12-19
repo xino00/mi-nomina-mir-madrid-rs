@@ -10,7 +10,9 @@ use nomina_core::{calculate, validate};
 
 use crate::monthly_panel::{build_monthly_panel, MonthlyWidgets};
 use crate::profile_panel::{build_profile_panel, ProfileWidgets};
-use crate::receipt_panel::{build_receipt_panel, build_sources_section, ReceiptWidgets, SourcesWidgets};
+use crate::receipt_panel::{
+    build_receipt_panel, build_sources_section, ReceiptWidgets, SourcesWidgets,
+};
 
 pub struct SharedContext {
     pub state: RefCell<AppState>,

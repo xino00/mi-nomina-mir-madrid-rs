@@ -49,7 +49,7 @@ impl ReceiptWidgets {
         row.set_margin_bottom(4);
         row.set_margin_start(6);
         row.set_margin_end(6);
-        if index % 2 == 0 {
+        if index.is_multiple_of(2) {
             row.add_css_class("recibo-row-alt");
         }
 
@@ -135,7 +135,7 @@ impl ReceiptWidgets {
             self.append_totals(gross, ss + withheld + other);
             self.net_label.set_text(&format_eur(net));
             let note = match res.difference {
-                Some(diff) if diff == 0.0 => "Coincide al céntimo con el líquido del recibo.".to_string(),
+                Some(0.0) => "Coincide al céntimo con el líquido del recibo.".to_string(),
                 Some(diff) => format!(
                     "Líquido declarado: {}. Diferencia (calculado menos declarado): {}.",
                     format_eur(input.declared_net.unwrap_or(0.0)),
@@ -234,7 +234,13 @@ impl ReceiptWidgets {
             false,
         );
         i += 1;
-        self.append_line(i, "Guardias", ordinary_origin, result.ordinary_guards, false);
+        self.append_line(
+            i,
+            "Guardias",
+            ordinary_origin,
+            result.ordinary_guards,
+            false,
+        );
         i += 1;
 
         let special_rows: Vec<_> = result

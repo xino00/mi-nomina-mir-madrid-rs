@@ -3,9 +3,18 @@ use nomina_core::money::receipt_balances;
 use nomina_core::state::{default_state, GuardRowInput};
 
 const RATES: [([i64; 5], [i64; 5]); 3] = [
-    ([1250, 1500, 1749, 1999, 1999], [1487, 1736, 1985, 2233, 2233]),
-    ([1313, 1575, 1836, 2099, 2099], [1561, 1823, 2084, 2345, 2345]),
-    ([1378, 1654, 1928, 2204, 2204], [1639, 1914, 2188, 2462, 2462]),
+    (
+        [1250, 1500, 1749, 1999, 1999],
+        [1487, 1736, 1985, 2233, 2233],
+    ),
+    (
+        [1313, 1575, 1836, 2099, 2099],
+        [1561, 1823, 2084, 2345, 2345],
+    ),
+    (
+        [1378, 1654, 1928, 2204, 2204],
+        [1639, 1914, 2188, 2462, 2462],
+    ),
 ];
 
 fn div_round(num: i64, den: i64) -> i64 {
@@ -35,7 +44,11 @@ fn employee_quota(month: &str, index: usize, variables: i64) -> i64 {
 
 fn month_at(offset: i32) -> String {
     let total = 2026 * 12 + offset;
-    format!("{:04}-{:02}", total.div_euclid(12), total.rem_euclid(12) + 1)
+    format!(
+        "{:04}-{:02}",
+        total.div_euclid(12),
+        total.rem_euclid(12) + 1
+    )
 }
 
 #[test]
@@ -134,17 +147,25 @@ fn matriz_720_recibos_al_centimo() {
                         0
                     };
                     let gross = fixed_pay(&month, index) + guards + extra + variables;
-                    let mut ss = employee_quota(&month, index, variables + if delay == 0 { guards } else { 0 });
+                    let mut ss = employee_quota(
+                        &month,
+                        index,
+                        variables + if delay == 0 { guards } else { 0 },
+                    );
                     if prior {
                         ss = 15000;
                     } else if delay > 0 {
-                        ss += employee_quota(&worked, index, guards) - employee_quota(&worked, index, 0);
+                        ss += employee_quota(&worked, index, guards)
+                            - employee_quota(&worked, index, 0);
                     }
                     let withheld = div_round(gross * 1642, 10000);
                     let net = gross - ss - withheld - 1347;
 
                     let r = calculate(&s);
-                    let label = format!("{month} · R{} · delay {delay} · proj {projected}", index + 1);
+                    let label = format!(
+                        "{month} · R{} · delay {delay} · proj {projected}",
+                        index + 1
+                    );
                     assert!(r.errors.is_empty(), "{label}: {:?}", r.errors);
                     assert_eq!(r.guards, guards as f64 / 100.0, "{label} guards");
                     assert_eq!(r.gross, gross as f64 / 100.0, "{label} gross");
@@ -180,7 +201,10 @@ fn recibos_noviembre_2026_y_sensibilidad_conciliacion() {
         s.hours.holiday = 24.0;
         let r = calculate(&s);
         assert!(r.errors.is_empty());
-        assert_eq!((r.gross, r.ss, r.withheld, r.net), (gross, ss, withheld, net));
+        assert_eq!(
+            (r.gross, r.ss, r.withheld, r.net),
+            (gross, ss, withheld, net)
+        );
         assert!(receipt_balances(&r, &s));
         let mut tampered = r.clone();
         tampered.net += 0.01;
@@ -205,5 +229,8 @@ fn recibos_noviembre_2026_y_sensibilidad_conciliacion() {
     assert_eq!((tax.base * 100.0).round() / 100.0, 18709.26);
     assert_eq!(r.rate, 15.0);
     assert_eq!(tax.annual_withheld, 3336.83);
-    assert_eq!((r.gross, r.ss, r.withheld, r.net), (1636.53, 128.94, 245.48, 1262.11));
+    assert_eq!(
+        (r.gross, r.ss, r.withheld, r.net),
+        (1636.53, 128.94, 245.48, 1262.11)
+    );
 }

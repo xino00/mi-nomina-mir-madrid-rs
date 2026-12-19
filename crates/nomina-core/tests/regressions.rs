@@ -89,7 +89,13 @@ fn format_receipt_text_zero_deductions_and_no_value() {
 fn format_review_date_validates_iso() {
     assert_eq!(format_review_date("2026-12-19"), "19 dic 2026");
     assert_eq!(format_review_date("2024-02-29"), "29 feb 2024");
-    for bad in ["2026-13-01", "2026-12-xx", "2026-02-29", "not-a-date-at-all", "2026-1-1"] {
+    for bad in [
+        "2026-13-01",
+        "2026-12-xx",
+        "2026-02-29",
+        "not-a-date-at-all",
+        "2026-1-1",
+    ] {
         assert_eq!(format_review_date(bad), bad);
     }
 }
@@ -143,8 +149,12 @@ fn validate_limits_rows_and_skips_disabled_sections() {
             hours: 25.0,
         },
     );
-    assert!(validate(&disabled).iter().any(|e| e.contains("guardia del")));
-    assert!(validate(&disabled).iter().any(|e| e.contains("horas del 24 de diciembre de 2026")));
+    assert!(validate(&disabled)
+        .iter()
+        .any(|e| e.contains("guardia del")));
+    assert!(validate(&disabled)
+        .iter()
+        .any(|e| e.contains("horas del 24 de diciembre de 2026")));
 }
 
 #[test]
@@ -201,7 +211,10 @@ fn validate_uses_spanish_labels_instead_of_english_keys() {
         "gross",
         "withheld",
     ] {
-        assert!(!joined.contains(forbidden), "unexpected key '{forbidden}' in:\n{joined}");
+        assert!(
+            !joined.contains(forbidden),
+            "unexpected key '{forbidden}' in:\n{joined}"
+        );
     }
     for expected in [
         "guardias laborables",
@@ -223,7 +236,10 @@ fn validate_uses_spanish_labels_instead_of_english_keys() {
         "bruto acumulado",
         "IRPF retenido acumulado",
     ] {
-        assert!(joined.contains(expected), "missing label '{expected}' in:\n{joined}");
+        assert!(
+            joined.contains(expected),
+            "missing label '{expected}' in:\n{joined}"
+        );
     }
 }
 
@@ -264,8 +280,14 @@ fn special_day_label_rate_for_dates_and_legacy_warning() {
     assert_eq!(add_month("202", 0), "");
     assert_eq!(add_month("áéíóúáé", 1), "");
     assert_eq!(month_days("202"), 0);
-    assert_eq!(special_days_in("áéíóúáé", &configured_state().profile), Vec::<String>::new());
-    assert_eq!(extra_for("202", &configured_state().profile, &Default::default()), 0.0);
+    assert_eq!(
+        special_days_in("áéíóúáé", &configured_state().profile),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        extra_for("202", &configured_state().profile, &Default::default()),
+        0.0
+    );
 
     let mut zero_special = configured_state();
     zero_special.rows = vec![GuardRowInput {
@@ -274,19 +296,15 @@ fn special_day_label_rate_for_dates_and_legacy_warning() {
         hours: 0.0,
         rate: None,
     }];
-    assert!(
-        !monthly_raw(&zero_special)
-            .warnings
-            .iter()
-            .any(|w| w.contains("modalidad especial"))
-    );
+    assert!(!monthly_raw(&zero_special)
+        .warnings
+        .iter()
+        .any(|w| w.contains("modalidad especial")));
     zero_special.rows[0].hours = 2.0;
-    assert!(
-        monthly_raw(&zero_special)
-            .warnings
-            .iter()
-            .any(|w| w.contains("modalidad especial"))
-    );
+    assert!(monthly_raw(&zero_special)
+        .warnings
+        .iter()
+        .any(|w| w.contains("modalidad especial")));
 }
 
 #[test]
@@ -325,11 +343,14 @@ fn state_rejects_unknown_special_keys_and_migrates_mixed_v1() {
     // Rechaza claves no canónicas.
     for bad_key in ["2026-07-04", "", "foo"] {
         let mut val = serde_json::to_value(configured_state()).unwrap();
-        val["specialDays"]
-            .as_object_mut()
-            .unwrap()
-            .insert(bad_key.into(), serde_json::json!({ "mode": "special", "hours": 24.0 }));
-        assert!(load_state_from_str(&val.to_string()).error, "expected error for key '{bad_key}'");
+        val["specialDays"].as_object_mut().unwrap().insert(
+            bad_key.into(),
+            serde_json::json!({ "mode": "special", "hours": 24.0 }),
+        );
+        assert!(
+            load_state_from_str(&val.to_string()).error,
+            "expected error for key '{bad_key}'"
+        );
     }
 
     // Rechaza clave desconocida en objeto legado.
@@ -351,8 +372,14 @@ fn state_rejects_unknown_special_keys_and_migrates_mixed_v1() {
     });
     let loaded_mixed = load_state_from_str(&mixed.to_string());
     assert!(!loaded_mixed.error);
-    assert_eq!(loaded_mixed.state.special_days["2026-12-24"].mode, "special");
-    assert_eq!(loaded_mixed.state.special_days["2026-12-25"].mode, "locatedSpecial");
+    assert_eq!(
+        loaded_mixed.state.special_days["2026-12-24"].mode,
+        "special"
+    );
+    assert_eq!(
+        loaded_mixed.state.special_days["2026-12-25"].mode,
+        "locatedSpecial"
+    );
     assert_eq!(loaded_mixed.state.special_days["2026-12-25"].hours, 12.0);
 
     // month="2026-01", delay=1 -> worked="2025-12" fuera de 2026–2027: migra 12-24 y 01-01.
@@ -365,8 +392,14 @@ fn state_rejects_unknown_special_keys_and_migrates_mixed_v1() {
     });
     let loaded_jan26 = load_state_from_str(&jan26.to_string());
     assert!(!loaded_jan26.error);
-    assert_eq!(loaded_jan26.state.special_days["2025-12-24"].mode, "special");
-    assert_eq!(loaded_jan26.state.special_days["2026-01-01"].mode, "special");
+    assert_eq!(
+        loaded_jan26.state.special_days["2025-12-24"].mode,
+        "special"
+    );
+    assert_eq!(
+        loaded_jan26.state.special_days["2026-01-01"].mode,
+        "special"
+    );
 
     // month="2028-01", delay=1 -> worked="2027-12": migra a 2027-12-24.
     let mut jan28 = serde_json::to_value(configured_state()).unwrap();
@@ -377,7 +410,10 @@ fn state_rejects_unknown_special_keys_and_migrates_mixed_v1() {
     });
     let loaded_jan28 = load_state_from_str(&jan28.to_string());
     assert!(!loaded_jan28.error);
-    assert_eq!(loaded_jan28.state.special_days["2027-12-24"].mode, "special");
+    assert_eq!(
+        loaded_jan28.state.special_days["2027-12-24"].mode,
+        "special"
+    );
 
     // month="2028-06", delay=1 -> no mapeable en SPECIAL_DATES: error en lugar de pérdida silenciosa.
     let mut jun28 = serde_json::to_value(configured_state()).unwrap();

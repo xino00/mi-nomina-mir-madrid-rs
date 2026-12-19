@@ -35,17 +35,49 @@ fn fijos_oficiales_2026_todos_los_cursos() {
 #[test]
 fn tablas_completas_vigencias_y_proyeccion() {
     let fixtures = [
-        ("2026-06-30", false, [12.5, 15.0, 17.49, 19.99, 19.99], [14.87, 17.36, 19.85, 22.33, 22.33]),
-        ("2026-07-01", false, [13.13, 15.75, 18.36, 20.99, 20.99], [15.61, 18.23, 20.84, 23.45, 23.45]),
-        ("2027-01-01", false, [13.78, 16.54, 19.28, 22.04, 22.04], [16.39, 19.14, 21.88, 24.62, 24.62]),
-        ("2027-01-01", true, [14.4, 17.28, 20.15, 23.03, 23.03], [17.13, 20.0, 22.86, 25.73, 25.73]),
+        (
+            "2026-06-30",
+            false,
+            [12.5, 15.0, 17.49, 19.99, 19.99],
+            [14.87, 17.36, 19.85, 22.33, 22.33],
+        ),
+        (
+            "2026-07-01",
+            false,
+            [13.13, 15.75, 18.36, 20.99, 20.99],
+            [15.61, 18.23, 20.84, 23.45, 23.45],
+        ),
+        (
+            "2027-01-01",
+            false,
+            [13.78, 16.54, 19.28, 22.04, 22.04],
+            [16.39, 19.14, 21.88, 24.62, 24.62],
+        ),
+        (
+            "2027-01-01",
+            true,
+            [14.4, 17.28, 20.15, 23.03, 23.03],
+            [17.13, 20.0, 22.86, 25.73, 25.73],
+        ),
     ];
     for (date, projected, labour, holiday) in fixtures {
         for g in 1..=5 {
-            assert_eq!(rate_for(date, g as u8, "labour", None, 0.0, projected).rate, Some(labour[g - 1]));
-            assert_eq!(rate_for(date, g as u8, "holiday", None, 0.0, projected).rate, Some(holiday[g - 1]));
-            assert_eq!(rate_for(date, g as u8, "locatedLabour", None, 0.0, projected).rate, Some(labour[g - 1] / 2.0));
-            assert_eq!(rate_for(date, g as u8, "locatedHoliday", None, 0.0, projected).rate, Some(holiday[g - 1] / 2.0));
+            assert_eq!(
+                rate_for(date, g as u8, "labour", None, 0.0, projected).rate,
+                Some(labour[g - 1])
+            );
+            assert_eq!(
+                rate_for(date, g as u8, "holiday", None, 0.0, projected).rate,
+                Some(holiday[g - 1])
+            );
+            assert_eq!(
+                rate_for(date, g as u8, "locatedLabour", None, 0.0, projected).rate,
+                Some(labour[g - 1] / 2.0)
+            );
+            assert_eq!(
+                rate_for(date, g as u8, "locatedHoliday", None, 0.0, projected).rate,
+                Some(holiday[g - 1] / 2.0)
+            );
         }
     }
 }
@@ -113,7 +145,10 @@ fn alta_mitad_mes_r1_vs_cambio_de_curso() {
     promo.profile.grade_dates[1] = "2026-06-15".into();
     promo.month = "2026-07".into();
     promo.hours.labour = 20.0;
-    assert!(calculate(&promo).errors.iter().any(|e| e.contains("cambio de curso")));
+    assert!(calculate(&promo)
+        .errors
+        .iter()
+        .any(|e| e.contains("cambio de curso")));
     promo.hours.labour = 0.0;
     promo.rows = vec![
         GuardRowInput {
@@ -137,17 +172,38 @@ fn alta_mitad_mes_r1_vs_cambio_de_curso() {
 #[test]
 fn dias_especiales_aislados_por_anio_y_horas_editables() {
     let p = scenario(2).profile;
-    assert_eq!(special_days_in("2026-12", &p), vec!["2026-12-24", "2026-12-25", "2026-12-31"]);
-    assert_eq!(special_days_in("2027-01", &p), vec!["2027-01-01", "2027-01-06"]);
+    assert_eq!(
+        special_days_in("2026-12", &p),
+        vec!["2026-12-24", "2026-12-25", "2026-12-31"]
+    );
+    assert_eq!(
+        special_days_in("2027-01", &p),
+        vec!["2027-01-01", "2027-01-06"]
+    );
 
     let mut s = scenario(2);
     s.month = "2027-01".into();
     s.hours.holiday = 10.0;
-    s.special_days.insert("2026-12-24".into(), SpecialDayEntry { mode: "special".into(), hours: 24.0 });
-    s.special_days.insert("2026-12-25".into(), SpecialDayEntry { mode: "locatedSpecial".into(), hours: 24.0 });
+    s.special_days.insert(
+        "2026-12-24".into(),
+        SpecialDayEntry {
+            mode: "special".into(),
+            hours: 24.0,
+        },
+    );
+    s.special_days.insert(
+        "2026-12-25".into(),
+        SpecialDayEntry {
+            mode: "locatedSpecial".into(),
+            hours: 24.0,
+        },
+    );
     let r = calculate(&s);
     assert!(r.errors.is_empty());
-    assert_eq!((r.ordinary_guards, r.special_guards, r.guards), (182.3, 1312.56, 1494.86));
+    assert_eq!(
+        (r.ordinary_guards, r.special_guards, r.guards),
+        (182.3, 1312.56, 1494.86)
+    );
 
     // Aislado de dic 2025 y dic 2027
     s.month = "2026-01".into();
@@ -163,28 +219,58 @@ fn dias_especiales_aislados_por_anio_y_horas_editables() {
     s.special_days.get_mut("2027-12-24").unwrap().hours = 12.0;
     assert_eq!(calculate(&s).special_guards, 548.64);
     s.special_days.get_mut("2027-12-24").unwrap().hours = 25.0;
-    assert!(calculate(&s).errors.iter().any(|e| e.contains("horas del 24 de diciembre de 2027")));
+    assert!(calculate(&s)
+        .errors
+        .iter()
+        .any(|e| e.contains("horas del 24 de diciembre de 2027")));
 }
 
 #[test]
 fn reyes_2026_24h_vs_12h_y_tarifa_manual_dic_2025() {
     let mut s = scenario(2);
-    s.profile.grade_dates = ["2024-09-01".into(), "2025-09-01".into(), "".into(), "".into(), "".into()];
+    s.profile.grade_dates = [
+        "2024-09-01".into(),
+        "2025-09-01".into(),
+        "".into(),
+        "".into(),
+        "".into(),
+    ];
     s.month = "2026-02".into();
     s.overrides.tax = Some(15.0);
-    s.special_days.insert("2026-01-06".into(), SpecialDayEntry { mode: "special".into(), hours: 24.0 });
+    s.special_days.insert(
+        "2026-01-06".into(),
+        SpecialDayEntry {
+            mode: "special".into(),
+            hours: 24.0,
+        },
+    );
     let r = calculate(&s);
     assert!(r.errors.is_empty());
     assert_eq!(r.rows[0].shift_amount, Some(833.28));
-    s.special_days.insert("2026-01-06".into(), SpecialDayEntry { mode: "special".into(), hours: 12.0 });
+    s.special_days.insert(
+        "2026-01-06".into(),
+        SpecialDayEntry {
+            mode: "special".into(),
+            hours: 12.0,
+        },
+    );
     let r12 = calculate(&s);
     assert_eq!(r12.special_guards, 416.64);
     assert_eq!(r12.rows[0].shift_amount, None);
 
     let mut old = scenario(2);
     old.month = "2026-01".into();
-    old.special_days.insert("2025-12-24".into(), SpecialDayEntry { mode: "special".into(), hours: 24.0 });
-    assert!(calculate(&old).errors.iter().any(|e| e.contains("fuera de las tablas")));
+    old.special_days.insert(
+        "2025-12-24".into(),
+        SpecialDayEntry {
+            mode: "special".into(),
+            hours: 24.0,
+        },
+    );
+    assert!(calculate(&old)
+        .errors
+        .iter()
+        .any(|e| e.contains("fuera de las tablas")));
     old.overrides.special = Some(30.0);
     old.overrides.ss = Some(150.0);
     assert_eq!(calculate(&old).special_guards, 720.0);
@@ -195,7 +281,10 @@ fn extra_no_traslada_training_override_y_no_duplica_ss() {
     let mut s = scenario(2);
     s.month = "2026-06".into();
     let a = calculate(&s);
-    assert_eq!(a.prorata, prorata_for("2026-06", &s.profile, &Overrides::default()));
+    assert_eq!(
+        a.prorata,
+        prorata_for("2026-06", &s.profile, &Overrides::default())
+    );
     s.overrides.extra = Some(9999.0);
     let b = monthly_raw(&s);
     assert_eq!(a.ss, b.ss);
@@ -214,7 +303,10 @@ fn extra_no_traslada_training_override_y_no_duplica_ss() {
 
     let mut s27 = scenario(2);
     s27.profile.grade_dates[2] = "2027-07-01".into();
-    assert_eq!(extra_for("2027-06", &s27.profile, &Overrides::default()), 1855.58);
+    assert_eq!(
+        extra_for("2027-06", &s27.profile, &Overrides::default()),
+        1855.58
+    );
 }
 
 #[test]
@@ -222,7 +314,13 @@ fn annual_forecast_alta_parcial_y_pre_2026_cero() {
     let mut s = default_state();
     s.configured = true;
     s.delay = 0;
-    s.profile.grade_dates = ["2026-06-30".into(), "".into(), "".into(), "".into(), "".into()];
+    s.profile.grade_dates = [
+        "2026-06-30".into(),
+        "".into(),
+        "".into(),
+        "".into(),
+        "".into(),
+    ];
     s.profile.forecast.labour = 700.0;
     let with_guards = annual_forecast(&s).gross;
     s.profile.forecast.labour = 0.0;
@@ -247,11 +345,14 @@ fn annual_forecast_alta_parcial_y_pre_2026_cero() {
 fn validacion_migracion_y_persistencia_xdg() {
     assert!(!valid_date("2026-02-30"));
     assert!(valid_date("2026-02-28"));
-    assert_eq!(grade_on("2027-07-01", &{
-        let mut p = scenario(5).profile;
-        p.end_date = "2027-06-30".into();
-        p
-    }), 0);
+    assert_eq!(
+        grade_on("2027-07-01", &{
+            let mut p = scenario(5).profile;
+            p.end_date = "2027-06-30".into();
+            p
+        }),
+        0
+    );
     assert_eq!(
         estimate_tax(&TaxInput {
             gross: 14852.02,
@@ -280,7 +381,10 @@ fn validacion_migracion_y_persistencia_xdg() {
     let loaded = load_state_from_str(&old.to_string());
     assert!(!loaded.error);
     assert_eq!(loaded.state.special_days["2026-12-24"].mode, "special");
-    assert_eq!(loaded.state.special_days["2026-12-31"].mode, "locatedSpecial");
+    assert_eq!(
+        loaded.state.special_days["2026-12-31"].mode,
+        "locatedSpecial"
+    );
     assert_eq!(loaded.state.special_days["2025-12-24"].mode, "");
     assert_eq!(loaded.state.special_days["2027-01-01"].mode, "");
 

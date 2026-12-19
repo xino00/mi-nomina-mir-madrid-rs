@@ -9,16 +9,23 @@ use nomina_core::engine::{
 use nomina_core::format::{format_eur, format_month_label, format_number};
 use nomina_core::money::round_checked;
 use nomina_core::receipt::ReceiptInput;
-use nomina_core::rules::{
-    default_special_hours, ROW_MODES, SPECIAL_DAYS, SPECIAL_MODES,
-};
+use nomina_core::rules::{default_special_hours, ROW_MODES, SPECIAL_DAYS, SPECIAL_MODES};
 use nomina_core::state::{default_state, AppState, GuardRowInput};
 
 use crate::helpers::{
     clear_box, format_opt_num, hsep, labeled_box, make_nullable_field, parse_entry, update_badge,
-    ALL_MONTHS, NullableField,
+    NullableField, ALL_MONTHS,
 };
 use crate::window::SharedContext;
+
+type SpecialRowWidgets = (
+    String,
+    gtk4::ToggleButton,
+    gtk4::ToggleButton,
+    gtk4::ToggleButton,
+    gtk4::Entry,
+    gtk4::Label,
+);
 
 pub struct MonthlyWidgets {
     pub root: gtk4::Box,
@@ -36,7 +43,7 @@ pub struct MonthlyWidgets {
     pub special_frame: gtk4::Box,
     pub special_title: gtk4::Label,
     pub special_rows_box: gtk4::Box,
-    pub special_row_cache: RefCell<Vec<(String, gtk4::ToggleButton, gtk4::ToggleButton, gtk4::ToggleButton, gtk4::Entry, gtk4::Label)>>,
+    pub special_row_cache: RefCell<Vec<SpecialRowWidgets>>,
     pub special_rates_exp: gtk4::Expander,
     pub special_ov: NullableField,
     pub located_special_ov: NullableField,
@@ -119,8 +126,10 @@ impl MonthlyWidgets {
             .position(|m| *m == state.month)
             .unwrap_or(10) as u32;
         self.month_dropdown.set_selected(m_idx);
-        self.delay_dropdown.set_selected(index_from_delay(state.delay));
-        self.project_2027.set_active(state.project_guard_increase_2027);
+        self.delay_dropdown
+            .set_selected(index_from_delay(state.delay));
+        self.project_2027
+            .set_active(state.project_guard_increase_2027);
         self.hours_labour
             .set_text(&format_opt_num(Some(state.hours.labour)));
         self.hours_holiday
@@ -131,8 +140,9 @@ impl MonthlyWidgets {
         self.located_special_ov
             .entry
             .set_text(&format_opt_num(state.overrides.located_special));
-        self.special_rates_exp
-            .set_expanded(state.overrides.special.is_some() || state.overrides.located_special.is_some());
+        self.special_rates_exp.set_expanded(
+            state.overrides.special.is_some() || state.overrides.located_special.is_some(),
+        );
 
         let ov_vals = [
             state.overrides.tax,
@@ -190,8 +200,10 @@ impl MonthlyWidgets {
         };
 
         if let Some(w) = &worked {
-            self.worked_label
-                .set_markup(&format!("Cobras las guardias trabajadas en <b>{}</b>.", format_month_label(w)));
+            self.worked_label.set_markup(&format!(
+                "Cobras las guardias trabajadas en <b>{}</b>.",
+                format_month_label(w)
+            ));
             let active = active_grades_in(w, &state.profile);
             let eff_date = active
                 .first_active_date
@@ -247,7 +259,10 @@ impl MonthlyWidgets {
             let needs_rebuild = {
                 let cache = self.special_row_cache.borrow();
                 cache.len() != special_dates.len()
-                    || cache.iter().zip(&special_dates).any(|((d, ..), sd)| d != sd)
+                    || cache
+                        .iter()
+                        .zip(&special_dates)
+                        .any(|((d, ..), sd)| d != sd)
             };
             if needs_rebuild {
                 self.rebuild_special_rows(state, &special_dates);
@@ -261,7 +276,9 @@ impl MonthlyWidgets {
                     btn_loc.set_active(mode == "locatedSpecial");
                     hours_entry.set_sensitive(!mode.is_empty());
                     if !hours_entry.has_focus() {
-                        let hours = entry.map(|e| e.hours).unwrap_or(default_special_hours(date));
+                        let hours = entry
+                            .map(|e| e.hours)
+                            .unwrap_or(default_special_hours(date));
                         hours_entry.set_text(&format_opt_num(Some(hours)));
                     }
                     res_lbl.set_text(&special_day_result_text(state, date));
@@ -589,7 +606,9 @@ fn special_day_result_text(state: &AppState, date: &str) -> String {
     let entry = state.special_days.get(date);
     let chosen = entry.map(|e| e.mode.as_str()).unwrap_or("");
     let hours = if !chosen.is_empty() {
-        entry.map(|e| e.hours).unwrap_or(default_special_hours(date))
+        entry
+            .map(|e| e.hours)
+            .unwrap_or(default_special_hours(date))
     } else {
         default_special_hours(date)
     };
@@ -689,7 +708,10 @@ fn row_summary_text(state: &AppState, row: &GuardRowInput) -> String {
         state.project_guard_increase_2027,
     );
     if let Some(shift) = r.shift_amount.filter(|v| v.is_finite()) {
-        format!("{} por guardia completa de 24 h, R{grade}", format_eur(shift))
+        format!(
+            "{} por guardia completa de 24 h, R{grade}",
+            format_eur(shift)
+        )
     } else if let Some(rate) = r.rate.filter(|v| v.is_finite()) {
         if row.hours.is_finite() {
             format!(
@@ -759,11 +781,8 @@ pub fn build_monthly_panel(ctx: &Rc<SharedContext>) -> MonthlyWidgets {
     let month_labels: Vec<String> = ALL_MONTHS.iter().map(|m| format_month_label(m)).collect();
     let month_refs: Vec<&str> = month_labels.iter().map(String::as_str).collect();
     let month_dropdown = gtk4::DropDown::from_strings(&month_refs);
-    let delay_dropdown = gtk4::DropDown::from_strings(&[
-        "A mes vencido",
-        "En el mismo mes",
-        "Dos meses después",
-    ]);
+    let delay_dropdown =
+        gtk4::DropDown::from_strings(&["A mes vencido", "En el mismo mes", "Dos meses después"]);
     let top_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 12);
     top_row.set_homogeneous(true);
     top_row.append(&labeled_box("Mes de cobro", &month_dropdown));
@@ -866,7 +885,10 @@ pub fn build_monthly_panel(ctx: &Rc<SharedContext>) -> MonthlyWidgets {
     let other_deductions = gtk4::Entry::new();
     other_deductions.set_input_purpose(gtk4::InputPurpose::Number);
     other_row.append(&labeled_box("Otros devengos sujetos (€)", &other_gross));
-    other_row.append(&labeled_box("Otros descuentos tras IRPF (€)", &other_deductions));
+    other_row.append(&labeled_box(
+        "Otros descuentos tras IRPF (€)",
+        &other_deductions,
+    ));
     adv_body.append(&other_row);
 
     let vacation_enabled = gtk4::CheckButton::with_label("Añadir compensación vacacional");
@@ -876,8 +898,14 @@ pub fn build_monthly_panel(ctx: &Rc<SharedContext>) -> MonthlyWidgets {
     vacation_average.set_input_purpose(gtk4::InputPurpose::Number);
     let vacation_fraction = gtk4::Entry::new();
     vacation_fraction.set_input_purpose(gtk4::InputPurpose::Number);
-    vac_row.append(&labeled_box("Media guardias 6 meses (€)", &vacation_average));
-    vac_row.append(&labeled_box("Fracción mes vacaciones (0–1)", &vacation_fraction));
+    vac_row.append(&labeled_box(
+        "Media guardias 6 meses (€)",
+        &vacation_average,
+    ));
+    vac_row.append(&labeled_box(
+        "Fracción mes vacaciones (0–1)",
+        &vacation_fraction,
+    ));
     adv_body.append(&vacation_enabled);
     adv_body.append(&vac_row);
 

@@ -30,7 +30,9 @@ fn check_field(
     let v = match value {
         None if optional => return None,
         None => {
-            errors.push(format!("Introduce el importe de «{label}», también si es cero."));
+            errors.push(format!(
+                "Introduce el importe de «{label}», también si es cero."
+            ));
             return None;
         }
         Some(v) => v,

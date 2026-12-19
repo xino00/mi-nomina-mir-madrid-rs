@@ -28,7 +28,10 @@ pub fn format_eur(value: f64) -> String {
         let abs = rounded_abs as u128;
         let euros = abs / 100;
         let rem = abs % 100;
-        format!("{sign}{},{rem:02}\u{a0}€", group_thousands(&euros.to_string()))
+        format!(
+            "{sign}{},{rem:02}\u{a0}€",
+            group_thousands(&euros.to_string())
+        )
     } else {
         let digits = format!("{rounded_abs:.0}");
         let split = digits.len().saturating_sub(2);
@@ -153,10 +156,17 @@ pub fn format_receipt_text(result: &CalculationResult, state: &AppState) -> Stri
             format_grade_text(state)
         ),
         format!("Sueldo: {}", format_eur(result.fixed.salary)),
-        format!("Complemento formativo: {}", format_eur(result.fixed.training)),
+        format!(
+            "Complemento formativo: {}",
+            format_eur(result.fixed.training)
+        ),
         format!("Guardias: {}", format_eur(result.ordinary_guards)),
     ];
-    if result.rows.iter().any(|r| SPECIAL_MODES.contains(&r.mode.as_str())) {
+    if result
+        .rows
+        .iter()
+        .any(|r| SPECIAL_MODES.contains(&r.mode.as_str()))
+    {
         lines.push(format!(
             "Guardias de días especiales: {}",
             format_eur(result.special_guards)
@@ -172,10 +182,7 @@ pub fn format_receipt_text(result: &CalculationResult, state: &AppState) -> Stri
         ));
     }
     if state.other_gross > 0.0 {
-        lines.push(format!(
-            "Otros devengos: {}",
-            format_eur(state.other_gross)
-        ));
+        lines.push(format!("Otros devengos: {}", format_eur(state.other_gross)));
     }
     lines.push(format!("Total devengado: {}", format_eur(result.gross)));
     lines.push(format!(

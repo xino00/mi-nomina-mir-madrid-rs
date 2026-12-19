@@ -9,9 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::engine::add_month;
-use crate::rules::{
-    default_special_hours, is_special_day_key, SPECIAL_DATES, SPECIAL_MODES,
-};
+use crate::rules::{default_special_hours, is_special_day_key, SPECIAL_DATES, SPECIAL_MODES};
 
 pub const APP_DIR_NAME: &str = "mi-nomina-mir-madrid-rs";
 pub const STATE_FILE_NAME: &str = "state.json";
@@ -237,24 +235,27 @@ pub fn save_state_to(state: &AppState, path: &Path) -> Result<(), String> {
         .map_err(|e| format!("No se pudo serializar el estado: {e}"))?;
     let tmp = path.with_extension("json.tmp");
     {
-        let mut file =
-            fs::File::create(&tmp).map_err(|e| format!("No se pudo escribir archivo temporal: {e}"))?;
+        let mut file = fs::File::create(&tmp)
+            .map_err(|e| format!("No se pudo escribir archivo temporal: {e}"))?;
         file.write_all(json.as_bytes())
             .and_then(|_| file.sync_all())
             .map_err(|e| format!("No se pudo guardar el archivo temporal: {e}"))?;
     }
-    fs::rename(&tmp, path).map_err(|e| format!("No se pudo reemplazar el archivo de estado: {e}"))?;
+    fs::rename(&tmp, path)
+        .map_err(|e| format!("No se pudo reemplazar el archivo de estado: {e}"))?;
     Ok(())
 }
 
 pub fn save_state(state: &AppState) -> Result<(), String> {
-    let path = config_path().ok_or_else(|| "No se encontró el directorio de configuración.".to_string())?;
+    let path = config_path()
+        .ok_or_else(|| "No se encontró el directorio de configuración.".to_string())?;
     save_state_to(state, &path)
 }
 
 pub fn clear_state_at(path: &Path) -> Result<(), String> {
     if path.exists() {
-        fs::remove_file(path).map_err(|e| format!("No se pudo borrar el archivo de estado: {e}"))?;
+        fs::remove_file(path)
+            .map_err(|e| format!("No se pudo borrar el archivo de estado: {e}"))?;
     }
     Ok(())
 }
@@ -338,10 +339,7 @@ fn migrate_v1_json(root: &mut Map<String, Value>) -> Result<(), ()> {
         }
     }
 
-    let default_special = default_obj
-        .get("specialDays")
-        .cloned()
-        .ok_or(())?;
+    let default_special = default_obj.get("specialDays").cloned().ok_or(())?;
 
     match root.get("specialDays") {
         None => {

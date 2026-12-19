@@ -11,9 +11,7 @@ const APP_ID: &str = "io.github.xino00.MiNominaMirMadrid";
 const STYLE_CSS: &str = include_str!("../../../assets/style.css");
 
 fn main() -> gtk4::glib::ExitCode {
-    let app = adw::Application::builder()
-        .application_id(APP_ID)
-        .build();
+    let app = adw::Application::builder().application_id(APP_ID).build();
 
     app.connect_startup(|_| {
         if let Some(display) = gtk4::gdk::Display::default() {

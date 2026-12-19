@@ -220,13 +220,11 @@ pub fn fixed_at(date: &str, grade: u8, overrides: &Overrides) -> FixedAmount {
             total: 0.0,
         };
     }
-    let salary = overrides
-        .salary
-        .unwrap_or(if date >= "2027-01-01" {
-            SALARY_2027
-        } else {
-            SALARY_2026
-        });
+    let salary = overrides.salary.unwrap_or(if date >= "2027-01-01" {
+        SALARY_2027
+    } else {
+        SALARY_2026
+    });
     let idx = (grade - 1) as usize;
     let training = overrides.training.unwrap_or(if date >= "2027-01-01" {
         round(salary * TRAINING_2027[idx])
@@ -381,7 +379,7 @@ pub fn rate_for(
             reason: None,
         };
     }
-    let table = GUARD_TABLES.iter().filter(|t| t.from <= date).next_back();
+    let table = GUARD_TABLES.iter().rfind(|t| t.from <= date);
     let Some(table) = table else {
         return RateInfo {
             rate: None,
@@ -391,7 +389,9 @@ pub fn rate_for(
             special_rule: None,
             projection_rule: None,
             from: None,
-            reason: Some("Fecha fuera de las tablas 2026–2027: introduce tarifa manual.".to_string()),
+            reason: Some(
+                "Fecha fuera de las tablas 2026–2027: introduce tarifa manual.".to_string(),
+            ),
         };
     };
     if date > "2027-12-31" {
@@ -403,7 +403,9 @@ pub fn rate_for(
             special_rule: None,
             projection_rule: None,
             from: None,
-            reason: Some("Fecha fuera de las tablas 2026–2027: introduce tarifa manual.".to_string()),
+            reason: Some(
+                "Fecha fuera de las tablas 2026–2027: introduce tarifa manual.".to_string(),
+            ),
         };
     }
 
@@ -476,7 +478,11 @@ pub fn rate_for(
     RateInfo {
         rate: Some(rate),
         shift_amount: None,
-        status: if projected { "provisional" } else { table.status },
+        status: if projected {
+            "provisional"
+        } else {
+            table.status
+        },
         source: Some(table.source),
         special_rule: None,
         projection_rule,
@@ -551,7 +557,10 @@ pub fn validate(state: &AppState) -> Vec<String> {
     let check_cents = |errors: &mut Vec<String>, value: Option<f64>, label: &str| {
         if let Some(v) = value {
             if v.is_finite() && round(v) != v {
-                push_unique(errors, format!("Revisa {label}: admite hasta dos decimales."));
+                push_unique(
+                    errors,
+                    format!("Revisa {label}: admite hasta dos decimales."),
+                );
             }
         }
     };
@@ -566,25 +575,52 @@ pub fn validate(state: &AppState) -> Vec<String> {
             push_unique(&mut errors, format!("Revisa la guardia del {label}."));
         }
         if !entry.mode.is_empty() {
-            check(&mut errors, entry.hours, &format!("horas del {label}"), 24.0);
+            check(
+                &mut errors,
+                entry.hours,
+                &format!("horas del {label}"),
+                24.0,
+            );
         }
     }
 
-    check(&mut errors, state.hours.labour, "horas de guardias laborables", 744.0);
-    check(&mut errors, state.hours.holiday, "horas de guardias festivas", 744.0);
+    check(
+        &mut errors,
+        state.hours.labour,
+        "horas de guardias laborables",
+        744.0,
+    );
+    check(
+        &mut errors,
+        state.hours.holiday,
+        "horas de guardias festivas",
+        744.0,
+    );
 
     let o = &state.overrides;
     for (label, value, max) in [
         ("IRPF manual", o.tax, 100.0),
         ("Seguridad Social manual", o.ss, 1_000_000.0),
         ("ajuste de sueldo base", o.salary, 1_000_000.0),
-        ("ajuste de complemento de formación", o.training, 1_000_000.0),
+        (
+            "ajuste de complemento de formación",
+            o.training,
+            1_000_000.0,
+        ),
         ("ajuste de paga extra", o.extra, 1_000_000.0),
         ("ajuste de prorrata de pagas extra", o.prorata, 1_000_000.0),
         ("ajuste de guardias laborables", o.labour, 1_000_000.0),
         ("ajuste de guardias festivas", o.holiday, 1_000_000.0),
-        ("ajuste de guardia especial presencial", o.special, 1_000_000.0),
-        ("ajuste de guardia especial localizada", o.located_special, 1_000_000.0),
+        (
+            "ajuste de guardia especial presencial",
+            o.special,
+            1_000_000.0,
+        ),
+        (
+            "ajuste de guardia especial localizada",
+            o.located_special,
+            1_000_000.0,
+        ),
     ] {
         if let Some(v) = value {
             check(&mut errors, v, label, max);
@@ -595,8 +631,14 @@ pub fn validate(state: &AppState) -> Vec<String> {
     for (label, value) in [
         ("previsión de guardias laborables", f.labour),
         ("previsión de guardias festivas", f.holiday),
-        ("previsión de guardias localizadas laborables", f.located_labour),
-        ("previsión de guardias localizadas festivas", f.located_holiday),
+        (
+            "previsión de guardias localizadas laborables",
+            f.located_labour,
+        ),
+        (
+            "previsión de guardias localizadas festivas",
+            f.located_holiday,
+        ),
         ("previsión de bruto de días especiales", f.special_gross),
         ("previsión de otros devengos", f.other_gross),
     ] {
@@ -614,7 +656,12 @@ pub fn validate(state: &AppState) -> Vec<String> {
     let acc = &state.profile.accumulated;
     if acc.enabled {
         check(&mut errors, acc.gross, "bruto acumulado", 1_000_000.0);
-        check(&mut errors, acc.withheld, "IRPF retenido acumulado", 1_000_000.0);
+        check(
+            &mut errors,
+            acc.withheld,
+            "IRPF retenido acumulado",
+            1_000_000.0,
+        );
         if o.tax.is_none()
             && is_valid_month(&state.month)
             && acc.year != state.month[0..4].parse::<i32>().unwrap_or(0)
@@ -627,11 +674,31 @@ pub fn validate(state: &AppState) -> Vec<String> {
     }
 
     if state.vacation.enabled {
-        check(&mut errors, state.vacation.average, "media vacacional", 1_000_000.0);
-        check(&mut errors, state.vacation.fraction, "fracción de vacaciones", 1.0);
+        check(
+            &mut errors,
+            state.vacation.average,
+            "media vacacional",
+            1_000_000.0,
+        );
+        check(
+            &mut errors,
+            state.vacation.fraction,
+            "fracción de vacaciones",
+            1.0,
+        );
     }
-    check(&mut errors, state.other_gross, "otros devengos", 1_000_000.0);
-    check(&mut errors, state.other_deductions, "otros descuentos", 1_000_000.0);
+    check(
+        &mut errors,
+        state.other_gross,
+        "otros devengos",
+        1_000_000.0,
+    );
+    check(
+        &mut errors,
+        state.other_deductions,
+        "otros descuentos",
+        1_000_000.0,
+    );
 
     for (label, value) in [
         ("IRPF manual", o.tax),
@@ -644,7 +711,10 @@ pub fn validate(state: &AppState) -> Vec<String> {
         check_cents(&mut errors, value, label);
     }
     for (label, value) in [
-        ("previsión de bruto de días especiales", Some(f.special_gross)),
+        (
+            "previsión de bruto de días especiales",
+            Some(f.special_gross),
+        ),
         ("previsión de otros devengos", Some(f.other_gross)),
         ("bruto anual previsto", f.gross_override),
         ("Seguridad Social anual prevista", f.ss_override),
@@ -656,10 +726,18 @@ pub fn validate(state: &AppState) -> Vec<String> {
         check_cents(&mut errors, Some(acc.withheld), "IRPF retenido acumulado");
     }
     if state.vacation.enabled {
-        check_cents(&mut errors, Some(state.vacation.average), "media vacacional");
+        check_cents(
+            &mut errors,
+            Some(state.vacation.average),
+            "media vacacional",
+        );
     }
     check_cents(&mut errors, Some(state.other_gross), "otros devengos");
-    check_cents(&mut errors, Some(state.other_deductions), "otros descuentos");
+    check_cents(
+        &mut errors,
+        Some(state.other_deductions),
+        "otros descuentos",
+    );
 
     if state.profile.unemployment_rate != 1.55 && state.profile.unemployment_rate != 1.6 {
         push_unique(&mut errors, "Revisa el tipo de desempleo.".to_string());
@@ -770,37 +848,39 @@ pub fn guard_rows(state: &AppState) -> Vec<GuardRowComputed> {
     pending
         .into_iter()
         .filter(|(_, _, hours, _, _, _)| *hours > 0.0)
-        .map(|(row_date, mode, hours, manual_rate, aggregate, special_day)| {
-            let grade = grade_on(&row_date, &state.profile);
-            let info = rate_for(
-                &row_date,
-                grade,
-                &mode,
-                manual_rate,
-                hours,
-                state.project_guard_increase_2027,
-            );
-            let gross = info
-                .shift_amount
-                .or_else(|| info.rate.map(|r| round(hours * r)));
-            GuardRowComputed {
-                date: row_date,
-                mode,
-                hours,
-                grade,
-                rate: info.rate,
-                shift_amount: info.shift_amount,
-                gross,
-                status: info.status,
-                source: info.source,
-                special_rule: info.special_rule,
-                projection_rule: info.projection_rule,
-                from: info.from,
-                reason: info.reason,
-                aggregate,
-                special_day,
-            }
-        })
+        .map(
+            |(row_date, mode, hours, manual_rate, aggregate, special_day)| {
+                let grade = grade_on(&row_date, &state.profile);
+                let info = rate_for(
+                    &row_date,
+                    grade,
+                    &mode,
+                    manual_rate,
+                    hours,
+                    state.project_guard_increase_2027,
+                );
+                let gross = info
+                    .shift_amount
+                    .or_else(|| info.rate.map(|r| round(hours * r)));
+                GuardRowComputed {
+                    date: row_date,
+                    mode,
+                    hours,
+                    grade,
+                    rate: info.rate,
+                    shift_amount: info.shift_amount,
+                    gross,
+                    status: info.status,
+                    source: info.source,
+                    special_rule: info.special_rule,
+                    projection_rule: info.projection_rule,
+                    from: info.from,
+                    reason: info.reason,
+                    aggregate,
+                    special_day,
+                }
+            },
+        )
         .collect()
 }
 
@@ -1452,7 +1532,8 @@ pub fn calculate(state: &AppState) -> CalculationResult {
 
     if !receipt_balances(&result, state) {
         return CalculationResult::from_errors(vec![
-            "Los conceptos y las deducciones no concilian al céntimo. Revisa los datos.".to_string(),
+            "Los conceptos y las deducciones no concilian al céntimo. Revisa los datos."
+                .to_string(),
         ]);
     }
     result

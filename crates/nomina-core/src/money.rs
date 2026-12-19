@@ -45,7 +45,11 @@ pub fn to_cents(value: f64) -> i64 {
     let Some(rounded_abs) = scale_and_round_abs(value) else {
         return if value < 0.0 { i64::MIN } else { i64::MAX };
     };
-    let signed = if value < 0.0 { -rounded_abs } else { rounded_abs };
+    let signed = if value < 0.0 {
+        -rounded_abs
+    } else {
+        rounded_abs
+    };
     signed as i64
 }
 
@@ -63,7 +67,8 @@ pub fn receipt_balances(result: &CalculationResult, state: &AppState) -> bool {
         + to_cents(result.extra)
         + to_cents(result.vacation)
         + to_cents(state.other_gross);
-    let deductions = to_cents(result.ss) + to_cents(result.withheld) + to_cents(result.other_deductions);
+    let deductions =
+        to_cents(result.ss) + to_cents(result.withheld) + to_cents(result.other_deductions);
     let contribution = match state.overrides.ss {
         None => {
             to_cents(result.contributions.common)

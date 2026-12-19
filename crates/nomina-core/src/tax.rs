@@ -109,12 +109,12 @@ pub fn estimate_tax(input: &TaxInput) -> Result<TaxResult, String> {
     let mut quota = (tax_scale(base) - tax_scale(5550.0)).max(0.0);
 
     // RIRPF art. 85.3 desde 2027 (REDUSMI). Precede al límite del 43 % (art. 85.4).
-    let work_income_relief = if input.year == 2027 && input.gross > threshold && input.gross < 23171.89
-    {
-        quota.min(1033.58 - 0.20 * (input.gross - 18004.0).max(0.0))
-    } else {
-        0.0
-    };
+    let work_income_relief =
+        if input.year == 2027 && input.gross > threshold && input.gross < 23171.89 {
+            quota.min(1033.58 - 0.20 * (input.gross - 18004.0).max(0.0))
+        } else {
+            0.0
+        };
     quota -= work_income_relief;
     if input.gross <= threshold {
         quota = 0.0;

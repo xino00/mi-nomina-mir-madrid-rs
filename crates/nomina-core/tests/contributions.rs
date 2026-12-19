@@ -251,7 +251,10 @@ fn alta_expresa_cero_vs_mes_posterior_al_cese() {
 
 #[test]
 fn casos_independientes_al_cruzar_minimo_y_maximo() {
-    assert_eq!(contribution_for(month(1800.0, 0.0, 2026)).unwrap().total, 127.08);
+    assert_eq!(
+        contribution_for(month(1800.0, 0.0, 2026)).unwrap().total,
+        127.08
+    );
     assert_eq!(
         contribution_increment(ContributionInput {
             guards: 200.0,
