@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Mi nómina MIR Madrid
+GenericName=Calculadora de nómina MIR
+Comment=Estimación mensual de nómina MIR R1–R5 del SERMAS (2026–2027)
+Exec=mi-nomina-mir-madrid
+Icon=mi-nomina-mir-madrid
+Terminal=false
+Categories=Office;Finance;
+Keywords=MIR;SERMAS;Madrid;nomina;guardias;IRPF;
+StartupWMClass=io.github.xino00.MiNominaMirMadrid

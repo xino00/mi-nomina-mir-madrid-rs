@@ -1,0 +1,11 @@
+[package]
+name = "nomina-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Motor de cálculo puro de nómina MIR R1–R5 del SERMAS (2026–2027)"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true

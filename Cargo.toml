@@ -1,0 +1,17 @@
+[workspace]
+members = ["crates/nomina-core", "crates/nomina-gtk"]
+resolver = "2"
+
+[workspace.package]
+version = "1.0.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/xino00/mi-nomina-mir-madrid-rs"
+authors = ["Mi nómina contributors"]
+
+[workspace.dependencies]
+nomina-core = { path = "crates/nomina-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+gtk4 = { version = "0.11", features = ["v4_14"] }
+libadwaita = { version = "0.9", features = ["v1_5"] }

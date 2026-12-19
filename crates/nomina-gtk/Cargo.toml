@@ -1,0 +1,16 @@
+[package]
+name = "nomina-gtk"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Aplicación nativa Linux (GTK4 + libadwaita) de Mi nómina MIR Madrid"
+
+[[bin]]
+name = "mi-nomina-mir-madrid"
+path = "src/main.rs"
+
+[dependencies]
+nomina-core.workspace = true
+gtk4.workspace = true
+libadwaita.workspace = true
