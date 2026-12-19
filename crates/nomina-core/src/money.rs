@@ -1,32 +1,52 @@
 use crate::engine::CalculationResult;
 use crate::state::AppState;
 
+/// Límite exacto de enteros IEEE-754 (2^52): por encima la tolerancia relativa
+/// sumaría ≥ 1 céntimo a valores que ya son exactos.
+pub(crate) const EXACT_INT_LIMIT: f64 = 4_503_599_627_370_496.0;
+
+#[inline]
+pub(crate) fn scale_and_round_abs(value: f64) -> Option<f64> {
+    if !value.is_finite() {
+        return None;
+    }
+    let scaled = value.abs() * 100.0;
+    if !scaled.is_finite() {
+        return None;
+    }
+    let rounded = if scaled < EXACT_INT_LIMIT {
+        (scaled + 4.0 * f64::EPSILON * scaled.max(1.0)).round()
+    } else {
+        scaled.round()
+    };
+    Some(rounded)
+}
+
 /// Half-up simétrico a céntimos. La tolerancia relativa de unas pocas ULP corrige
 /// únicamente ruido IEEE754 alrededor de x.xx5 (p. ej. 1000.10 × 15 %).
 /// No usar para la cuota fiscal intermedia: AEAT exige conservar su precisión.
 pub fn round(value: f64) -> f64 {
-    assert!(value.is_finite(), "Importe no finito.");
-    let scaled = value.abs() * 100.0;
-    let rounded = (scaled + 4.0 * f64::EPSILON * scaled.max(1.0)).round() / 100.0;
-    let signed = if value < 0.0 { -rounded } else { rounded };
-    if signed == 0.0 {
-        0.0
-    } else {
-        signed
-    }
+    round_checked(value).expect("Importe no finito.")
 }
 
-/// Versión que devuelve error en lugar de hacer panic si el valor no es finito.
+/// Versión que devuelve error en lugar de hacer panic si el valor o su escalado no es finito.
 pub fn round_checked(value: f64) -> Result<f64, String> {
-    if !value.is_finite() {
-        return Err("Importe no finito.".to_string());
-    }
-    Ok(round(value))
+    let rounded_abs = scale_and_round_abs(value).ok_or_else(|| "Importe no finito.".to_string())?;
+    let rounded = rounded_abs / 100.0;
+    let signed = if value < 0.0 { -rounded } else { rounded };
+    Ok(if signed == 0.0 { 0.0 } else { signed })
 }
 
 #[inline]
 pub fn to_cents(value: f64) -> i64 {
-    (value * 100.0).round() as i64
+    if !value.is_finite() {
+        return 0;
+    }
+    let Some(rounded_abs) = scale_and_round_abs(value) else {
+        return if value < 0.0 { i64::MIN } else { i64::MAX };
+    };
+    let signed = if value < 0.0 { -rounded_abs } else { rounded_abs };
+    signed as i64
 }
 
 /// Comprueba las partidas que se presentan en el recibo, ya liquidadas a céntimos.

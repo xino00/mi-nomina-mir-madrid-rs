@@ -3,7 +3,7 @@ use std::rc::Rc;
 use gtk4::prelude::*;
 use libadwaita as adw;
 use libadwaita::prelude::*;
-use nomina_core::engine::{days_in_year_month, grade_on, validate};
+use nomina_core::engine::{days_in_year_month, grade_on, valid_date, validate};
 use nomina_core::state::{clear_state, default_state, AppState};
 
 use crate::helpers::{
@@ -253,7 +253,7 @@ pub fn build_profile_panel(ctx: &Rc<SharedContext>) -> ProfileWidgets {
         let grade_entries = grade_entries.clone();
         Rc::new(move || {
             let date = anchor_date.text().to_string();
-            if date.len() != 10 {
+            if !valid_date(&date) {
                 return;
             }
             let Ok(y) = date[0..4].parse::<i32>() else {

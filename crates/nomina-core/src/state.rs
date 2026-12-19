@@ -272,10 +272,11 @@ pub struct LoadedState {
     pub error: bool,
 }
 
-fn is_valid_month_str(s: &str) -> bool {
+fn is_valid_ym(s: &str) -> bool {
     let bytes = s.as_bytes();
     bytes.len() == 7
-        && (s.starts_with("2026-") || s.starts_with("2027-"))
+        && bytes[4] == b'-'
+        && bytes[0..4].iter().all(u8::is_ascii_digit)
         && matches!(
             &s[5..7],
             "01" | "02" | "03" | "04" | "05" | "06" | "07" | "08" | "09" | "10" | "11" | "12"
@@ -347,53 +348,91 @@ fn migrate_v1_json(root: &mut Map<String, Value>) -> Result<(), ()> {
             root.insert("specialDays".to_string(), default_special);
         }
         Some(Value::Object(sd)) => {
-            let has_legacy = sd.keys().any(|k| is_special_day_key(k));
-            if has_legacy {
-                if !sd.values().all(Value::is_string) {
+            let mut migrated = serde_json::to_value(default_special_days()).map_err(|_| ())?;
+            let migrated_obj = migrated.as_object_mut().ok_or(())?;
+            let mut explicit_dates = std::collections::BTreeSet::new();
+            let mut legacy_entries = Vec::new();
+            let entry_shape = serde_json::json!({ "mode": "", "hours": 0 });
+
+            for (key, val) in sd {
+                if SPECIAL_DATES.contains(&key.as_str()) {
+                    if !check_shape(val, &entry_shape) {
+                        return Err(());
+                    }
+                    migrated_obj.insert(key.clone(), val.clone());
+                    explicit_dates.insert(key.clone());
+                } else if is_special_day_key(key) {
+                    let Some(mode) = val.as_str() else {
+                        return Err(());
+                    };
+                    legacy_entries.push((key.clone(), mode.to_string()));
+                } else {
                     return Err(());
                 }
-                let mut migrated = serde_json::to_value(default_special_days()).map_err(|_| ())?;
-                let migrated_obj = migrated.as_object_mut().ok_or(())?;
-                let month_opt = root.get("month").and_then(Value::as_str);
-                let delay_opt = root.get("delay").and_then(Value::as_i64).map(|d| d as i32);
-                if let (Some(month), Some(delay)) = (month_opt, delay_opt) {
-                    if is_valid_month_str(month) && matches!(delay, 0..=2) {
-                        let worked = add_month(month, -delay);
-                        for (day, mode_val) in sd {
-                            if !is_special_day_key(day) {
-                                continue;
-                            }
-                            let mode = mode_val.as_str().unwrap_or("");
-                            if mode.is_empty() || &day[0..2] != &worked[5..7] {
-                                continue;
-                            }
-                            let full_date = format!("{}-{}", &worked[0..4], day);
-                            if migrated_obj.contains_key(&full_date) {
-                                migrated_obj.insert(
-                                    full_date.clone(),
-                                    serde_json::json!({
-                                        "mode": mode,
-                                        "hours": default_special_hours(&full_date)
-                                    }),
-                                );
-                            }
-                        }
-                    }
+            }
+
+            let has_non_empty_legacy = legacy_entries.iter().any(|(_, m)| !m.is_empty());
+            if has_non_empty_legacy {
+                let month = root.get("month").and_then(Value::as_str).ok_or(())?;
+                let delay = root.get("delay").and_then(Value::as_i64).ok_or(())?;
+                if !is_valid_ym(month) || !(0..=2).contains(&delay) {
+                    return Err(());
                 }
-                root.insert("specialDays".to_string(), migrated);
-            } else if let Some(Value::Object(sd_mut)) = root.get_mut("specialDays") {
-                for date in SPECIAL_DATES {
-                    if !sd_mut.contains_key(*date) {
-                        sd_mut.insert(
-                            (*date).to_string(),
-                            serde_json::json!({
-                                "mode": "",
-                                "hours": default_special_hours(date)
-                            }),
-                        );
+                let worked = add_month(month, -(delay as i32));
+                if !is_valid_ym(&worked) {
+                    return Err(());
+                }
+                let worked_year = &worked[0..4];
+                let worked_mm = &worked[5..7];
+                let month_year = &month[0..4];
+                let worked_in_range = worked_year == "2026" || worked_year == "2027";
+
+                for (day, mode) in legacy_entries {
+                    if mode.is_empty() {
+                        continue;
+                    }
+                    let target = if &day[0..2] == worked_mm {
+                        let cand = format!("{worked_year}-{day}");
+                        if SPECIAL_DATES.contains(&cand.as_str()) {
+                            Some(cand)
+                        } else if !worked_in_range {
+                            let month_cand = format!("{month_year}-{day}");
+                            if SPECIAL_DATES.contains(&month_cand.as_str()) {
+                                Some(month_cand)
+                            } else {
+                                None
+                            }
+                        } else {
+                            None
+                        }
+                    } else if !worked_in_range {
+                        let month_cand = format!("{month_year}-{day}");
+                        if SPECIAL_DATES.contains(&month_cand.as_str()) {
+                            Some(month_cand)
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    };
+
+                    if let Some(full_date) = target {
+                        if !explicit_dates.contains(&full_date) {
+                            migrated_obj.insert(
+                                full_date.clone(),
+                                serde_json::json!({
+                                    "mode": mode,
+                                    "hours": default_special_hours(&full_date)
+                                }),
+                            );
+                        }
+                    } else if !worked_in_range {
+                        return Err(());
                     }
                 }
             }
+
+            root.insert("specialDays".to_string(), migrated);
         }
         Some(_) => return Err(()),
     }

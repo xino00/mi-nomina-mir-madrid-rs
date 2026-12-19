@@ -16,10 +16,15 @@ pub struct ReceiptReconciliation {
     pub difference: Option<f64>,
 }
 
+const MAX_FIELD: f64 = 1_000_000.0;
+const MAX_DECLARED_NET: f64 = 4_000_000.0;
+
 fn check_field(
     value: Option<f64>,
     label: &str,
     optional: bool,
+    limit: f64,
+    limit_label: &str,
     errors: &mut Vec<String>,
 ) -> Option<i64> {
     let v = match value {
@@ -30,9 +35,9 @@ fn check_field(
         }
         Some(v) => v,
     };
-    if !v.is_finite() || v.abs() > 1_000_000.0 {
+    if !v.is_finite() || v.abs() > limit {
         errors.push(format!(
-            "Revisa «{label}». Admite importes entre −1.000.000 y 1.000.000 €."
+            "Revisa «{label}». Admite importes entre −{limit_label} y {limit_label} €."
         ));
         return None;
     }
@@ -48,21 +53,46 @@ fn check_field(
 /// en la columna de descuentos. El líquido declarado es opcional.
 pub fn reconcile_receipt(receipt: &ReceiptInput) -> ReceiptReconciliation {
     let mut errors = Vec::new();
-    let gross = check_field(receipt.gross, "total devengado", false, &mut errors);
+    let gross = check_field(
+        receipt.gross,
+        "total devengado",
+        false,
+        MAX_FIELD,
+        "1.000.000",
+        &mut errors,
+    );
     let ss = check_field(
         receipt.ss,
         "cotizaciones del trabajador",
         false,
+        MAX_FIELD,
+        "1.000.000",
         &mut errors,
     );
-    let withheld = check_field(receipt.withheld, "IRPF retenido", false, &mut errors);
+    let withheld = check_field(
+        receipt.withheld,
+        "IRPF retenido",
+        false,
+        MAX_FIELD,
+        "1.000.000",
+        &mut errors,
+    );
     let other_deductions = check_field(
         receipt.other_deductions,
         "otros descuentos",
         false,
+        MAX_FIELD,
+        "1.000.000",
         &mut errors,
     );
-    let declared_net = check_field(receipt.declared_net, "líquido declarado", true, &mut errors);
+    let declared_net = check_field(
+        receipt.declared_net,
+        "líquido declarado",
+        true,
+        MAX_DECLARED_NET,
+        "4.000.000",
+        &mut errors,
+    );
 
     if !errors.is_empty() {
         return ReceiptReconciliation {

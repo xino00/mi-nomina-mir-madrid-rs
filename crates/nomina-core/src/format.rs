@@ -1,6 +1,7 @@
 //! Formateo español de importes, fechas y resumen de recibo para portapapeles.
 
-use crate::engine::{active_grades_in, is_valid_month, CalculationResult};
+use crate::engine::{active_grades_in, is_valid_month, valid_date, CalculationResult};
+use crate::money::scale_and_round_abs;
 use crate::rules::SPECIAL_MODES;
 use crate::state::AppState;
 
@@ -16,13 +17,25 @@ fn group_thousands(digits: &str) -> String {
 }
 
 pub fn format_eur(value: f64) -> String {
-    let cents = (value * 100.0).round() as i64;
-    let negative = cents < 0;
-    let abs = cents.unsigned_abs();
-    let euros = abs / 100;
-    let rem = abs % 100;
-    let sign = if negative { "−" } else { "" };
-    format!("{sign}{},{rem:02}\u{a0}€", group_thousands(&euros.to_string()))
+    let Some(rounded_abs) = scale_and_round_abs(value) else {
+        return "—".to_string();
+    };
+    if rounded_abs == 0.0 {
+        return "0,00\u{a0}€".to_string();
+    }
+    let sign = if value < 0.0 { "−" } else { "" };
+    if rounded_abs < 1e38 {
+        let abs = rounded_abs as u128;
+        let euros = abs / 100;
+        let rem = abs % 100;
+        format!("{sign}{},{rem:02}\u{a0}€", group_thousands(&euros.to_string()))
+    } else {
+        let digits = format!("{rounded_abs:.0}");
+        let split = digits.len().saturating_sub(2);
+        let (euros, rem) = digits.split_at(split);
+        let euros_str = if euros.is_empty() { "0" } else { euros };
+        format!("{sign}{},{rem:0>2}\u{a0}€", group_thousands(euros_str))
+    }
 }
 
 pub fn format_number(value: f64) -> String {
@@ -70,10 +83,10 @@ pub fn format_month_label(month: &str) -> String {
 }
 
 pub fn format_review_date(iso: &str) -> String {
-    if iso.len() < 10 {
+    if !valid_date(iso) {
         return iso.to_string();
     }
-    let day = iso[8..10].parse::<u32>().unwrap_or(0);
+    let day = iso[8..10].parse::<u32>().unwrap();
     let mon = match &iso[5..7] {
         "01" => "ene",
         "02" => "feb",
@@ -87,7 +100,7 @@ pub fn format_review_date(iso: &str) -> String {
         "10" => "oct",
         "11" => "nov",
         "12" => "dic",
-        _ => "",
+        _ => return iso.to_string(),
     };
     format!("{day} {mon} {}", &iso[0..4])
 }
@@ -116,7 +129,23 @@ pub fn parse_decimal_strict(text: &str, nullable: bool) -> Option<f64> {
     }
 }
 
+fn format_deduction(value: f64) -> String {
+    let formatted = format_eur(value);
+    if formatted == "—" || formatted == "0,00\u{a0}€" {
+        formatted
+    } else {
+        format!("−{formatted}")
+    }
+}
+
 pub fn format_receipt_text(result: &CalculationResult, state: &AppState) -> String {
+    if !result.has_value {
+        return result
+            .errors
+            .first()
+            .cloned()
+            .unwrap_or_else(|| "Completa y guarda tu configuración para calcular.".to_string());
+    }
     let mut lines = vec![
         format!(
             "Recibo de nómina MIR Madrid — {} ({})",
@@ -150,15 +179,15 @@ pub fn format_receipt_text(result: &CalculationResult, state: &AppState) -> Stri
     }
     lines.push(format!("Total devengado: {}", format_eur(result.gross)));
     lines.push(format!(
-        "IRPF ({} %): −{}",
+        "IRPF ({} %): {}",
         format_number(result.rate),
-        format_eur(result.withheld)
+        format_deduction(result.withheld)
     ));
-    lines.push(format!("Cotizaciones SS: −{}", format_eur(result.ss)));
+    lines.push(format!("Cotizaciones SS: {}", format_deduction(result.ss)));
     if state.other_deductions > 0.0 {
         lines.push(format!(
-            "Otros descuentos: −{}",
-            format_eur(state.other_deductions)
+            "Otros descuentos: {}",
+            format_deduction(state.other_deductions)
         ));
     }
     lines.push(format!("Líquido a percibir: {}", format_eur(result.net)));

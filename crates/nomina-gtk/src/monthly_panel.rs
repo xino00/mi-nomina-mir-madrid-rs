@@ -7,7 +7,7 @@ use nomina_core::engine::{
     special_days_in, weekday_es,
 };
 use nomina_core::format::{format_eur, format_month_label, format_number};
-use nomina_core::money::round;
+use nomina_core::money::round_checked;
 use nomina_core::receipt::ReceiptInput;
 use nomina_core::rules::{
     default_special_hours, ROW_MODES, SPECIAL_DAYS, SPECIAL_MODES,
@@ -213,12 +213,14 @@ impl MonthlyWidgets {
                         0.0,
                         state.project_guard_increase_2027,
                     );
-                    if let Some(rate) = r.rate {
+                    if let Some(rate) = r.rate.filter(|v| v.is_finite()) {
                         lbl.set_text(&format!(
                             "{} €/h, R{grade}, {}",
                             format_number(rate),
                             r.status
                         ));
+                    } else if r.rate.is_some() {
+                        lbl.set_text("Revisa la tarifa manual");
                     } else {
                         lbl.set_text("Tarifa pendiente");
                     }
@@ -626,11 +628,24 @@ fn special_day_result_text(state: &AppState, date: &str) -> String {
             parts.push(format!("{label} sin tarifa"));
             continue;
         };
+        if !rate.is_finite() {
+            parts.push(format!("{label}: revisa la tarifa del centro"));
+            continue;
+        }
         if !valid_hours {
             parts.push(format!("{label}: revisa las horas (0–24)"));
             continue;
         }
-        let amount = r.shift_amount.unwrap_or_else(|| round(hours * rate));
+        let amount = match r.shift_amount {
+            Some(shift) if shift.is_finite() => shift,
+            _ => match round_checked(hours * rate) {
+                Ok(a) => a,
+                Err(_) => {
+                    parts.push(format!("{label}: revisa la tarifa del centro"));
+                    continue;
+                }
+            },
+        };
         if chosen.is_empty() {
             parts.push(format!("{label} {}", format_eur(amount)));
         } else if let Some(shift) = r.shift_amount {
@@ -673,15 +688,21 @@ fn row_summary_text(state: &AppState, row: &GuardRowInput) -> String {
         row.hours,
         state.project_guard_increase_2027,
     );
-    if let Some(shift) = r.shift_amount {
+    if let Some(shift) = r.shift_amount.filter(|v| v.is_finite()) {
         format!("{} por guardia completa de 24 h, R{grade}", format_eur(shift))
-    } else if let Some(rate) = r.rate {
-        format!(
-            "{} €/h × {} h, R{grade}, {}",
-            format_number(rate),
-            format_number(row.hours),
-            r.status
-        )
+    } else if let Some(rate) = r.rate.filter(|v| v.is_finite()) {
+        if row.hours.is_finite() {
+            format!(
+                "{} €/h × {} h, R{grade}, {}",
+                format_number(rate),
+                format_number(row.hours),
+                r.status
+            )
+        } else {
+            format!("{} €/h, revisa las horas (0–744)", format_number(rate))
+        }
+    } else if r.rate.is_some() {
+        "Revisa la tarifa manual.".to_string()
     } else {
         r.reason.unwrap_or_else(|| "Tarifa pendiente".to_string())
     }

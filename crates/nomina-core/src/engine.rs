@@ -34,26 +34,42 @@ pub fn days_in_year_month(year: i32, month: u32) -> u32 {
     }
 }
 
-pub fn month_days(month: &str) -> u32 {
-    if month.len() < 7 {
-        return 0;
+fn parse_year_month(month: &str) -> Option<(i32, i32)> {
+    let bytes = month.as_bytes();
+    if bytes.len() != 7
+        || bytes[4] != b'-'
+        || !bytes[0..4].iter().all(u8::is_ascii_digit)
+        || !bytes[5..7].iter().all(u8::is_ascii_digit)
+    {
+        return None;
     }
-    let Ok(y) = month[0..4].parse::<i32>() else {
+    let y = month[0..4].parse::<i32>().ok()?;
+    let m = month[5..7].parse::<i32>().ok()?;
+    if !(1..=12).contains(&m) {
+        return None;
+    }
+    Some((y, m))
+}
+
+pub fn month_days(month: &str) -> u32 {
+    let Some((y, m)) = parse_year_month(month) else {
         return 0;
     };
-    let Ok(m) = month[5..7].parse::<u32>() else {
-        return 0;
-    };
-    days_in_year_month(y, m)
+    days_in_year_month(y, m as u32)
 }
 
 pub fn add_month(month: &str, delta: i32) -> String {
-    let y = month[0..4].parse::<i32>().unwrap_or(2026);
-    let m = month[5..7].parse::<i32>().unwrap_or(1);
-    let total = y * 12 + (m - 1) + delta;
+    let Some((y, m)) = parse_year_month(month) else {
+        return String::new();
+    };
+    let total = i64::from(y) * 12 + i64::from(m - 1) + i64::from(delta);
     let new_y = total.div_euclid(12);
     let new_m = total.rem_euclid(12) + 1;
-    format!("{new_y:04}-{new_m:02}")
+    if new_y < 0 {
+        format!("-{:04}-{new_m:02}", new_y.unsigned_abs())
+    } else {
+        format!("{new_y:04}-{new_m:02}")
+    }
 }
 
 pub fn is_valid_month(month: &str) -> bool {
@@ -153,7 +169,7 @@ pub fn active_grades_in(month: &str, profile: &Profile) -> ActiveGrades {
 /// Días especiales que admite un mes trabajado: 24, 25 y 31 de diciembre o 1 y 6
 /// de enero, y solo dentro de la residencia.
 pub fn special_days_in(month: &str, profile: &Profile) -> Vec<String> {
-    if month.len() < 7 {
+    if parse_year_month(month).is_none() {
         return Vec::new();
     }
     let year = &month[0..4];
@@ -167,13 +183,25 @@ pub fn special_days_in(month: &str, profile: &Profile) -> Vec<String> {
 }
 
 pub fn special_day_label(date: &str) -> String {
-    let len = date.len();
-    if len < 5 {
+    if !valid_date(date) {
         return date.to_string();
     }
-    let mm = &date[len - 5..len - 3];
-    let dd = date[len - 2..].parse::<u32>().unwrap_or(0);
-    let month_name = if mm == "12" { "diciembre" } else { "enero" };
+    let dd = date[8..10].parse::<u32>().unwrap();
+    let month_name = match &date[5..7] {
+        "01" => "enero",
+        "02" => "febrero",
+        "03" => "marzo",
+        "04" => "abril",
+        "05" => "mayo",
+        "06" => "junio",
+        "07" => "julio",
+        "08" => "agosto",
+        "09" => "septiembre",
+        "10" => "octubre",
+        "11" => "noviembre",
+        "12" => "diciembre",
+        _ => return date.to_string(),
+    };
     format!("{dd} de {month_name}")
 }
 
@@ -257,9 +285,11 @@ pub fn fixed_for(month: &str, profile: &Profile, overrides: &Overrides) -> Fixed
 /// Se valoran los grados a la fecha de la paga. Un `overrides.training` manual
 /// del mes de cobro solo aplica a días del mismo curso, no a cursos anteriores.
 pub fn extra_for(month: &str, profile: &Profile, overrides: &Overrides) -> f64 {
-    let mm = &month[5..7];
+    let Some((_, m)) = parse_year_month(month) else {
+        return 0.0;
+    };
     let pay_date = format!("{month}-01");
-    if (mm != "06" && mm != "12")
+    if (m != 6 && m != 12)
         || (!profile.end_date.is_empty() && pay_date.as_str() > profile.end_date.as_str())
     {
         return 0.0;
@@ -312,6 +342,18 @@ pub fn rate_for(
     hours: f64,
     project_guard_increase_2027: bool,
 ) -> RateInfo {
+    if mode_label(mode).is_none() {
+        return RateInfo {
+            rate: None,
+            shift_amount: None,
+            status: "error",
+            source: None,
+            special_rule: None,
+            projection_rule: None,
+            from: None,
+            reason: Some("Modalidad de guardia no válida.".to_string()),
+        };
+    }
     if grade == 0 {
         return RateInfo {
             rate: None,
@@ -515,95 +557,107 @@ pub fn validate(state: &AppState) -> Vec<String> {
     };
 
     for (date, entry) in &state.special_days {
-        let year = date.get(0..4).unwrap_or("");
-        let label = format!("{} de {year}", special_day_label(date));
+        let label = if valid_date(date) {
+            format!("{} de {}", special_day_label(date), &date[0..4])
+        } else {
+            date.clone()
+        };
         if !entry.mode.is_empty() && !is_special_mode(&entry.mode) {
             push_unique(&mut errors, format!("Revisa la guardia del {label}."));
         }
-        check(&mut errors, entry.hours, &format!("horas del {label}"), 24.0);
+        if !entry.mode.is_empty() {
+            check(&mut errors, entry.hours, &format!("horas del {label}"), 24.0);
+        }
     }
 
-    check(&mut errors, state.hours.labour, "horas labour", 744.0);
-    check(&mut errors, state.hours.holiday, "horas holiday", 744.0);
+    check(&mut errors, state.hours.labour, "horas de guardias laborables", 744.0);
+    check(&mut errors, state.hours.holiday, "horas de guardias festivas", 744.0);
 
     let o = &state.overrides;
-    for (key, value, max) in [
-        ("tax", o.tax, 100.0),
-        ("ss", o.ss, 1_000_000.0),
-        ("salary", o.salary, 1_000_000.0),
-        ("training", o.training, 1_000_000.0),
-        ("extra", o.extra, 1_000_000.0),
-        ("prorata", o.prorata, 1_000_000.0),
-        ("labour", o.labour, 1_000_000.0),
-        ("holiday", o.holiday, 1_000_000.0),
-        ("special", o.special, 1_000_000.0),
-        ("locatedSpecial", o.located_special, 1_000_000.0),
+    for (label, value, max) in [
+        ("IRPF manual", o.tax, 100.0),
+        ("Seguridad Social manual", o.ss, 1_000_000.0),
+        ("ajuste de sueldo base", o.salary, 1_000_000.0),
+        ("ajuste de complemento de formación", o.training, 1_000_000.0),
+        ("ajuste de paga extra", o.extra, 1_000_000.0),
+        ("ajuste de prorrata de pagas extra", o.prorata, 1_000_000.0),
+        ("ajuste de guardias laborables", o.labour, 1_000_000.0),
+        ("ajuste de guardias festivas", o.holiday, 1_000_000.0),
+        ("ajuste de guardia especial presencial", o.special, 1_000_000.0),
+        ("ajuste de guardia especial localizada", o.located_special, 1_000_000.0),
     ] {
         if let Some(v) = value {
-            check(&mut errors, v, &format!("ajuste {key}"), max);
+            check(&mut errors, v, label, max);
         }
     }
 
     let f = &state.profile.forecast;
-    for (key, value) in [
-        ("labour", f.labour),
-        ("holiday", f.holiday),
-        ("locatedLabour", f.located_labour),
-        ("locatedHoliday", f.located_holiday),
-        ("specialGross", f.special_gross),
-        ("otherGross", f.other_gross),
+    for (label, value) in [
+        ("previsión de guardias laborables", f.labour),
+        ("previsión de guardias festivas", f.holiday),
+        ("previsión de guardias localizadas laborables", f.located_labour),
+        ("previsión de guardias localizadas festivas", f.located_holiday),
+        ("previsión de bruto de días especiales", f.special_gross),
+        ("previsión de otros devengos", f.other_gross),
     ] {
-        check(&mut errors, value, &format!("previsión {key}"), 1_000_000.0);
+        check(&mut errors, value, label, 1_000_000.0);
     }
-    for (key, value) in [
-        ("grossOverride", f.gross_override),
-        ("ssOverride", f.ss_override),
+    for (label, value) in [
+        ("bruto anual previsto", f.gross_override),
+        ("Seguridad Social anual prevista", f.ss_override),
     ] {
         if let Some(v) = value {
-            check(&mut errors, v, &format!("previsión {key}"), 1_000_000.0);
+            check(&mut errors, v, label, 1_000_000.0);
         }
     }
 
     let acc = &state.profile.accumulated;
-    check(&mut errors, acc.gross, "acumulado gross", 1_000_000.0);
-    check(&mut errors, acc.withheld, "acumulado withheld", 1_000_000.0);
-    if o.tax.is_none()
-        && acc.enabled
-        && is_valid_month(&state.month)
-        && acc.year != state.month[0..4].parse::<i32>().unwrap_or(0)
-    {
-        push_unique(
-            &mut errors,
-            "Los acumulados pertenecen a otro año. Cámbialos o desactívalos.".to_string(),
-        );
+    if acc.enabled {
+        check(&mut errors, acc.gross, "bruto acumulado", 1_000_000.0);
+        check(&mut errors, acc.withheld, "IRPF retenido acumulado", 1_000_000.0);
+        if o.tax.is_none()
+            && is_valid_month(&state.month)
+            && acc.year != state.month[0..4].parse::<i32>().unwrap_or(0)
+        {
+            push_unique(
+                &mut errors,
+                "Los acumulados pertenecen a otro año. Cámbialos o desactívalos.".to_string(),
+            );
+        }
     }
 
-    check(&mut errors, state.vacation.average, "media vacacional", 1_000_000.0);
-    check(&mut errors, state.vacation.fraction, "fracción de vacaciones", 1.0);
+    if state.vacation.enabled {
+        check(&mut errors, state.vacation.average, "media vacacional", 1_000_000.0);
+        check(&mut errors, state.vacation.fraction, "fracción de vacaciones", 1.0);
+    }
     check(&mut errors, state.other_gross, "otros devengos", 1_000_000.0);
     check(&mut errors, state.other_deductions, "otros descuentos", 1_000_000.0);
 
-    for (key, value) in [
-        ("tax", o.tax),
-        ("ss", o.ss),
-        ("salary", o.salary),
-        ("training", o.training),
-        ("extra", o.extra),
-        ("prorata", o.prorata),
+    for (label, value) in [
+        ("IRPF manual", o.tax),
+        ("Seguridad Social manual", o.ss),
+        ("ajuste de sueldo base", o.salary),
+        ("ajuste de complemento de formación", o.training),
+        ("ajuste de paga extra", o.extra),
+        ("ajuste de prorrata de pagas extra", o.prorata),
     ] {
-        check_cents(&mut errors, value, &format!("ajuste {key}"));
+        check_cents(&mut errors, value, label);
     }
-    for (key, value) in [
-        ("specialGross", Some(f.special_gross)),
-        ("otherGross", Some(f.other_gross)),
-        ("grossOverride", f.gross_override),
-        ("ssOverride", f.ss_override),
+    for (label, value) in [
+        ("previsión de bruto de días especiales", Some(f.special_gross)),
+        ("previsión de otros devengos", Some(f.other_gross)),
+        ("bruto anual previsto", f.gross_override),
+        ("Seguridad Social anual prevista", f.ss_override),
     ] {
-        check_cents(&mut errors, value, &format!("previsión {key}"));
+        check_cents(&mut errors, value, label);
     }
-    check_cents(&mut errors, Some(acc.gross), "acumulado gross");
-    check_cents(&mut errors, Some(acc.withheld), "acumulado withheld");
-    check_cents(&mut errors, Some(state.vacation.average), "media vacacional");
+    if acc.enabled {
+        check_cents(&mut errors, Some(acc.gross), "bruto acumulado");
+        check_cents(&mut errors, Some(acc.withheld), "IRPF retenido acumulado");
+    }
+    if state.vacation.enabled {
+        check_cents(&mut errors, Some(state.vacation.average), "media vacacional");
+    }
     check_cents(&mut errors, Some(state.other_gross), "otros devengos");
     check_cents(&mut errors, Some(state.other_deductions), "otros descuentos");
 
@@ -614,6 +668,13 @@ pub fn validate(state: &AppState) -> Vec<String> {
         push_unique(
             &mut errors,
             "Selecciona una situación fiscal admitida.".to_string(),
+        );
+    }
+
+    if state.rows.len() > 100 {
+        push_unique(
+            &mut errors,
+            "No puedes añadir más de 100 tramos de guardia.".to_string(),
         );
     }
 
@@ -980,7 +1041,11 @@ pub fn monthly_raw(state: &AppState) -> MonthlyRaw {
                 .to_string(),
         );
     }
-    if state.rows.iter().any(|row| is_special_mode(&row.mode)) {
+    if state
+        .rows
+        .iter()
+        .any(|row| is_special_mode(&row.mode) && row.hours > 0.0)
+    {
         warnings.push(
             "Hay tramos con modalidad especial de una versión anterior. Los días especiales tienen ahora su propio bloque cuando el mes trabajado es diciembre o enero: no repitas esas guardias."
                 .to_string(),
@@ -1304,8 +1369,8 @@ pub fn calculate(state: &AppState) -> CalculationResult {
         contributions: annual.ss,
         situation: state.profile.situation.clone(),
         minimum_rate: 15.0,
-        accumulated_gross: accum.gross,
-        accumulated_withheld: accum.withheld,
+        accumulated_gross: if accum.enabled { accum.gross } else { 0.0 },
+        accumulated_withheld: if accum.enabled { accum.withheld } else { 0.0 },
         regularize: accum.enabled,
     })
     .expect("validación previa fiscal");

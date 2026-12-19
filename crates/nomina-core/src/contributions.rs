@@ -292,11 +292,26 @@ pub fn contribution_for(input: ContributionInput) -> Result<ContributionResult, 
 
 /// Cuota adicional de las guardias de un mes ya cotizado sin ellas.
 pub fn contribution_increment(input: ContributionInput) -> Result<ContributionIncrement, String> {
+    let effective_input = if input.contribution_days.is_none() {
+        positive_amount("fixed", input.fixed)?;
+        positive_amount("prorata", input.prorata)?;
+        positive_amount("other", input.other)?;
+        positive_amount("guards", input.guards)?;
+        let after_raw =
+            crate::money::round_checked(input.fixed + input.prorata + input.other + input.guards)?;
+        let effective_days = if after_raw > 0.0 { 30 } else { 0 };
+        ContributionInput {
+            contribution_days: Some(effective_days),
+            ..input
+        }
+    } else {
+        input
+    };
     let before = contribution_for(ContributionInput {
         guards: 0.0,
-        ..input
+        ..effective_input
     })?;
-    let after = contribution_for(input)?;
+    let after = contribution_for(effective_input)?;
     let common = round(after.common - before.common);
     let unemployment = round(after.unemployment - before.unemployment);
     let training = round(after.training - before.training);
