@@ -7,7 +7,6 @@ version = "1.0.0"
 edition = "2021"
 license = "MIT"
 repository = "https://github.com/xino00/mi-nomina-mir-madrid-rs"
-authors = ["Mi nómina contributors"]
 
 [workspace.dependencies]
 nomina-core = { path = "crates/nomina-core" }

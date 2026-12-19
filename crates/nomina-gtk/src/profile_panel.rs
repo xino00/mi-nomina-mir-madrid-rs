@@ -272,11 +272,11 @@ pub fn build_profile_panel(ctx: &Rc<SharedContext>) -> ProfileWidgets {
             let grade = anchor_grade.selected() as i32 + 1;
             {
                 let mut state = ctx.state.borrow_mut();
-                for i in 0..5 {
+                for (i, slot) in state.profile.grade_dates.iter_mut().enumerate() {
                     let target_year = y + i as i32 - grade + 1;
                     let max_d = days_in_year_month(target_year, m);
                     let day = d.min(max_d);
-                    state.profile.grade_dates[i] = format!("{target_year:04}-{m:02}-{day:02}");
+                    *slot = format!("{target_year:04}-{m:02}-{day:02}");
                 }
             }
             let proposed = ctx.state.borrow().profile.grade_dates.clone();
